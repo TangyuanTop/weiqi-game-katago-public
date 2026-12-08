@@ -28,7 +28,8 @@ class RandomPlayer:
         self.rng = random.Random(seed)
 
     def search(self, board):
-        moves = board.legal_moves(board.to_move)
+        moves = [p for p in board.legal_moves(board.to_move)
+                 if not board.is_repetition(board.to_move, p)]
         mv = self.rng.choice(moves) if moves else -1
         return {"move": mv, "winrate": 0.5, "visits": 0, "simulations": 0,
                 "nodes": 0, "elapsed": 0.0, "rank": []}
@@ -48,7 +49,8 @@ def run(size, black_name, white_name, limit, seed, opening=4, max_moves=400):
     engines = {BLACK: make(black_name, BLACK, limit, seed),
                WHITE: make(white_name, WHITE, limit, seed + 1)}
     for _ in range(opening):
-        ms = board.legal_moves(board.to_move)
+        ms = [p for p in board.legal_moves(board.to_move)
+              if not board.is_repetition(board.to_move, p)]
         if not ms:
             break
         board.play(board.to_move, rng.choice(ms))

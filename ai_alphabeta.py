@@ -92,6 +92,9 @@ class AlphaBeta:
     def _root_search(self, board, depth, prev=None):
         color = board.to_move
         moves = self._gen_moves(board, self.width * 2)
+        moves = [m for m in moves if m == -1 or
+                 (board.is_legal(color, m) and
+                  not board.is_repetition(color, m))]
         if not moves:
             return -1, 0.0, {}
         if prev:                               # 用上一层的最佳着法排前面，剪枝更有效
@@ -282,7 +285,8 @@ class AlphaBeta:
         ko = board.ko
         cands = []
         for p in board.points:
-            if g[p] != EMPTY or p == ko:
+            if (g[p] != EMPTY or p == ko or
+                    board.is_repetition(color, p)):
                 continue
             s = self._pos(board, p) * 0.6
             cap = atari = rescue = empties = 0

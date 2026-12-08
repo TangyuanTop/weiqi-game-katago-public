@@ -42,7 +42,7 @@ def naive_group(board, pos):
 
 def verify(path):
     with open(path, encoding="utf-8") as f:
-        size, komi, moves = sgf.parse_sgf(f.read())
+        size, komi, _initial_black, _initial_white, moves = sgf.parse_sgf(f.read())
     board = Board(size, komi)
     problems = 0
 

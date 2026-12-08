@@ -65,7 +65,7 @@ class MCTS:
         self.nodes_created = 0
         root_color = board.to_move
         self._root_color = root_color
-        root = Node(None, root_color, None, self._candidates(board))
+        root = Node(None, root_color, None, self._candidates(board, strict=True))
         iterations = 0
 
         while iterations < 80000:
@@ -116,7 +116,7 @@ class MCTS:
         return self._summary(root, iterations, elapsed)
 
     # ------------------------------------------------------------------
-    def _candidates(self, board):
+    def _candidates(self, board, strict=False):
         """候选着法：去掉劫点与自己的眼，再做一次"接触点 + 大场"剪枝。
 
         原来一次要挂 360 多个子结点，19 路上一千次模拟摊到每个点上不到 3 次，
@@ -132,6 +132,11 @@ class MCTS:
         wide = []
         for p in board.points:
             if g[p] != EMPTY or p == ko or board.is_eye(p, color):
+                continue
+            # 根节点直接面对真实棋局时必须过滤自杀和全局同形重复；
+            # 树内轻量副本没有历史，只为速度保留 play() 的最终校验。
+            if strict and (not board.is_legal(color, p) or
+                           board.is_repetition(color, p)):
                 continue
             nbs = board.neighbors[p]
             if g[nbs[0]] != EMPTY or g[nbs[1]] != EMPTY or \
@@ -231,7 +236,10 @@ class MCTS:
         else:
             limit = self.max_playout or int(board.size * board.size * 1.2)
 
-        while passes < 6 and moves < limit:
+        if board.finished:
+            return self._position_value(board), []
+
+        while passes < 6 and moves < limit and not board.finished:
             # 19 路模拟很慢，必须比外层更频繁地看表，否则一手会拖到几十秒
             if deadline is not None and (moves & 31) == 0 and time.time() > deadline:
                 break
@@ -241,21 +249,30 @@ class MCTS:
             if rng.random() < self.capture_rate:
                 cap = self._capture_point(board, color)
                 if cap is not None:
-                    board.play(color, cap)
-                    if cap in empties:
-                        empties.remove(cap)
-                    seq.append(cap)
-                    played = True
+                    ok, _cap_count = board.play(color, cap)
+                    if ok:
+                        if cap in empties:
+                            empties.remove(cap)
+                        # 被提掉的位置重新变成空点，后续模拟仍可使用。
+                        for s in board.history[-1]["captured"]:
+                            if s not in empties:
+                                empties.append(s)
+                        seq.append(cap)
+                        played = True
 
             # ② 两气打吃 / 两气救活
             if not played and rng.random() < self.atari_rate:
                 mv = self._two_liberty_move(board, color)
                 if mv is not None:
-                    board.play(color, mv)
-                    if mv in empties:
-                        empties.remove(mv)
-                    seq.append(mv)
-                    played = True
+                    ok, _cap_count = board.play(color, mv)
+                    if ok:
+                        if mv in empties:
+                            empties.remove(mv)
+                        for s in board.history[-1]["captured"]:
+                            if s not in empties:
+                                empties.append(s)
+                        seq.append(mv)
+                        played = True
 
             # ③ 随机落子（不填自己的眼）
             n = 0 if played else len(empties)
@@ -310,16 +327,18 @@ class MCTS:
             color = WHITE if color == BLACK else BLACK
             moves += 1
 
+        return self._position_value(board), seq
+
+    def _position_value(self, board):
+        """按当前数子结果返回根方视角的 0~1 估值。"""
         b_score, w_score = board.score()
         w_score += self.komi
-        # 用"目差"而不是"谁赢"：19 路模拟常常提前截断，直接判胜负会被贴目
-        # 压成常量（全是白胜），树就没法比较了。按目差过一道 sigmoid 得到 0~1 的分值。
+        # 用目差而不是胜负：19 路模拟常被截断，直接判胜负会被贴目压成常量。
         if self._root_color == BLACK:
             margin = b_score - w_score
         else:
             margin = w_score - b_score
-        value = 1.0 / (1.0 + math.exp(-margin / 8.0))
-        return value, seq
+        return 1.0 / (1.0 + math.exp(-max(-400.0, min(400.0, margin)) / 8.0))
 
     # ------------------------------------------------------------------
     def _capture_point(self, board, color):
@@ -329,10 +348,16 @@ class MCTS:
             return None
         g = board.grid
         opp = WHITE if color == BLACK else BLACK
-        for q in board.neighbors[last]:
-            if g[q] != opp:
+        seeds = []
+        if g[last] == opp:
+            seeds.append(last)
+        seeds.extend(q for q in board.neighbors[last] if g[q] == opp)
+        seen = set()
+        for seed in seeds:
+            if seed in seen:
                 continue
-            stones, libs = board.group(q)
+            stones, libs = board.group(seed)
+            seen.update(stones)
             if libs != 1:
                 continue
             for s in stones:

@@ -18,7 +18,7 @@ except Exception:
 
 import tkinter as tk
 
-from goboard import Board
+from goboard import Board, BLACK, WHITE
 from gui import GoGUI
 from ai_mcts import MCTS
 import sgf
@@ -45,7 +45,7 @@ def main():
     out = sys.argv[3] if len(sys.argv) > 3 else "gui_demo.png"
 
     with open(sgf_path, encoding="utf-8") as f:
-        size, komi, moves = sgf.parse_sgf(f.read())
+        size, komi, _initial_black, _initial_white, moves = sgf.parse_sgf(f.read())
     board = Board(size, komi)
     for color, x, y in moves[:n]:
         board.play(color, -1 if x is None else board.idx(x, y))

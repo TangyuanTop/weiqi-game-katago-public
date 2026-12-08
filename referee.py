@@ -88,7 +88,8 @@ def best_big_point(board, color):
         if g[p] != EMPTY or board.is_eye(p, color):
             continue
         v = big_value(board, p, color)
-        if v > best_v and board.is_legal(color, p):
+        if (v > best_v and board.is_legal(color, p)
+                and not board.is_repetition(color, p)):
             best_v, best = v, p
     return best
 
@@ -142,7 +143,8 @@ def endgame_move(board, color):
     if len(empties) > 50:
         return -1, 0.0
     cands = [p for p in empties
-             if not board.is_eye(p, color) and board.is_legal(color, p)]
+             if (not board.is_eye(p, color) and board.is_legal(color, p)
+                 and not board.is_repetition(color, p))]
     if not cands:
         return -1, 0.0
     if len(cands) > 40:
@@ -248,7 +250,8 @@ def choose(board, color, engine_move, rank=None, last_opp=-1):
 
     # 5) 收官：按官子价值收最大的一手
     ep, ev = endgame_move(board, color)
-    if ep >= 0:
+    if ep >= 0 and (board.is_legal(color, ep) and
+                    not board.is_repetition(color, ep)):
         if move < 0:
             return ep, "收官：收最大的官子"
         cur = territory_delta(board, color, move)

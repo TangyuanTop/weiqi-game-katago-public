@@ -21,6 +21,11 @@ def run_cli(argv=None):
     from katago_engine import KataGoEngine
     import referee
 
+    def legal_or_pass(color, pos):
+        return (pos == -1 or
+                (board.is_legal(color, pos) and
+                 not board.is_repetition(color, pos)))
+
     ap = argparse.ArgumentParser(description="围棋命令行对局")
     ap.add_argument("--engine", choices=("katago", "mcts", "alphabeta"),
                     default="katago")
@@ -58,7 +63,7 @@ def run_cli(argv=None):
                 except Exception:
                     print("坐标格式不对，例：D4")
                     continue
-                if not board.is_legal(BLACK, pos):
+                if not legal_or_pass(BLACK, pos):
                     print("非法着法")
                     continue
                 board.play(BLACK, pos)
@@ -71,14 +76,17 @@ def run_cli(argv=None):
                     move, note = referee.choose(
                         board, WHITE, move, res.get("rank", []), board.last_move)
                 else:
-                    if move >= 0 and not board.is_legal(WHITE, move):
+                    if not legal_or_pass(WHITE, move):
                         move = -1
                     wr = res.get("winrate", float("nan"))
                     lead = res.get("score_lead", float("nan"))
                     note = "KataGo 胜率 %.1f%%，目差 %+.1f" % (wr * 100, lead)
                 if note:
                     print("（%s）" % note)
-                board.play(WHITE, move)
+                ok, _ = board.play(WHITE, move)
+                if not ok:
+                    print("AI 着法未能落子，改为停一手")
+                    board.play(WHITE, -1)
         print(board.text_board())
         dead = board.dead_groups()
         print("终局：", board.result(dead)[0])

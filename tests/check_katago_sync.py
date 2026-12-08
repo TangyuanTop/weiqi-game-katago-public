@@ -32,7 +32,7 @@ class TraceEngine(KataGoEngine):
 
 def load_moves(board, path):
     with open(path, "r", encoding="utf-8", errors="ignore") as f:
-        size, komi, moves = sgf.parse_sgf(f.read())
+        size, komi, _initial_black, _initial_white, moves = sgf.parse_sgf(f.read())
     if size != board.size:
         raise SystemExit("SGF 是 %d 路，当前检查器只跑 19 路" % size)
     for color, x, y in moves:

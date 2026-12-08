@@ -26,6 +26,30 @@ def test_capture():
     print("[OK] 提子")
 
 
+def test_capture_group_touching_two_sides():
+    """同一块被提的棋会同时贴住落子点两侧，只能在记录和计数中出现一次。"""
+    b = Board(5)
+    black = [(1, 1), (2, 1), (3, 1), (4, 1), (5, 1),
+             (3, 2), (4, 2), (5, 2), (1, 3), (2, 3), (4, 3),
+             (5, 3), (5, 4)]
+    white = [(2, 2), (3, 3), (1, 4), (2, 4), (3, 4), (4, 4),
+             (2, 5), (3, 5), (4, 5), (5, 5)]
+    setup(b, black, white)
+
+    ok, cap = b.play(BLACK, b.idx(1, 5))
+    assert ok, "这一手应能落子"
+    assert cap == 9, "实际提子数应为 9，得到 %d" % cap
+    assert b.captures[BLACK] == 9
+    assert len(b.history[-1]["captured"]) == 9
+    assert len(set(b.history[-1]["captured"])) == 9
+
+    b.undo()
+    assert b.captures[BLACK] == 0
+    for x, y in white:
+        assert b.grid[b.idx(x, y)] == WHITE, "悔棋应恢复被提白子"
+    print("[OK] 双邻接棋块提子不重复计数")
+
+
 def test_suicide():
     b = Board(5)
     setup(b, [], [(1, 2), (2, 1)])
@@ -94,6 +118,7 @@ def test_random_games():
 
 if __name__ == "__main__":
     test_capture()
+    test_capture_group_touching_two_sides()
     test_suicide()
     test_ko()
     test_undo()

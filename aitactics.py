@@ -69,7 +69,9 @@ def pressure_move(board, color, last_opp=-1, radius=2):
     best_score = -1e9
     best_info = {}
 
-    for p in cand:
+    for p in sorted(cand):
+        if board.is_repetition(color, p):
+            continue
         if not board.is_legal(color, p):
             continue
         if _is_own_eye(board, color, p):

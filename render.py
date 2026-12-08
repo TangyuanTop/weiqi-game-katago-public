@@ -9,7 +9,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 from goboard import BLACK, WHITE, EMPTY
 
-COLS = "ABCDEFGHJKLMNOPQRST"
+COLS = "ABCDEFGHJKLMNOPQRSTUVWXYZ"
 STARS = {
     9: [(3, 3), (3, 7), (7, 3), (7, 7), (5, 5)],
     13: [(4, 4), (4, 10), (10, 4), (10, 10), (7, 7)],

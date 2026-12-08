@@ -34,7 +34,7 @@ TEXT = "#e8e8ea"
 SUBTEXT = "#9ea2ab"
 ACCENT = "#f0c674"
 WOOD = "#E2B96B"
-COLS = "ABCDEFGHJKLMNOPQRST"
+COLS = "ABCDEFGHJKLMNOPQRSTUVWXYZ"
 STARS = {
     9: [(3, 3), (3, 7), (7, 3), (7, 7), (5, 5)],
     13: [(4, 4), (4, 10), (10, 4), (10, 10), (7, 7)],
@@ -241,6 +241,9 @@ class GoGUI:
         if not self.board.is_legal(self.human_color, pos):
             self.status_var.set("这里不能落子：已有棋子 / 自杀 / 劫争禁着点")
             return
+        if self.board.is_repetition(self.human_color, pos):
+            self.status_var.set("这里不能落子：会造成全局同形重复")
+            return
         self.apply_move(pos)
 
     def apply_move(self, pos):
@@ -280,6 +283,7 @@ class GoGUI:
         if self.board.history and self.board.to_move != self.human_color:
             self.board.undo()
         self.game_over = False
+        self.dead = set()
         self.generation += 1
         self.redraw()
         self.update_info()
@@ -293,7 +297,11 @@ class GoGUI:
         if not messagebox.askyesno("认输", "确定认输吗？"):
             return
         self.game_over = True
+        self.ai_thinking = False
         self.generation += 1
+        self.dead = set()
+        self.redraw()
+        self.update_info()
         self.status_var.set("你已认输，AI 获胜")
         messagebox.showinfo("对局结束", "你已认输，本局 AI 获胜。")
 
@@ -433,7 +441,11 @@ class GoGUI:
             if self.ai_thinking:
                 self.root.after(60, self._poll_ai)
             return
-        if gen != self.generation or self.game_over:
+        if gen != self.generation:
+            if self.ai_thinking and not self.game_over:
+                self.root.after(60, self._poll_ai)
+            return
+        if self.game_over:
             self.ai_thinking = False
             return
         self.ai_thinking = False
@@ -462,8 +474,18 @@ class GoGUI:
             return
         ok, cap = self.board.play(color, move)
         if not ok:
-            self.status_var.set("AI 返回了非法着法，已改停一手")
-            self.board.play(color, -1)
+            fail = "AI 返回了非法着法，已停止落子；请悔棋或新开一局"
+            self.status_var.set(fail)
+            self.set_analysis(fail)
+            self.redraw()
+            self.update_info()
+            # 主动恢复一套新的 AI 进程：如果原因是常驻引擎状态损坏，
+            # 下一手不应继续复用同一个坏进程。
+            with self.katago_lock:
+                if self.katago is not None:
+                    self.katago.stop()
+                    self.katago = None
+            return
         self.show_analysis(res)
         if note:
             self.status_var.set("%s　%s" % (note, self.status_var.get()))
@@ -581,7 +603,8 @@ class GoGUI:
 
         if self.show_legal_var.get() and not self.game_over:
             for p in self.board.points:
-                if g[p] == EMPTY and self.board.is_legal(self.board.to_move, p):
+                if (g[p] == EMPTY and self.board.is_legal(self.board.to_move, p)
+                        and not self.board.is_repetition(self.board.to_move, p)):
                     x, y = self.board.xy(p)
                     cx, cy = m + (x - 1) * cell, m + (y - 1) * cell
                     c.create_oval(cx - 2.5, cy - 2.5, cx + 2.5, cy + 2.5,
@@ -589,7 +612,8 @@ class GoGUI:
 
         if (self.hover >= 0 and not self.game_over and not self.ai_thinking
                 and self.board.to_move == self.human_color
-                and self.board.is_legal(self.human_color, self.hover)):
+                and self.board.is_legal(self.human_color, self.hover)
+                and not self.board.is_repetition(self.human_color, self.hover)):
             x, y = self.board.xy(self.hover)
             cx, cy = m + (x - 1) * cell, m + (y - 1) * cell
             fill = "#1b1b1b" if self.human_color == BLACK else "#f7f6f1"
@@ -666,7 +690,7 @@ class GoGUI:
         if not path:
             return
         text = sgf.to_sgf(self.board, "AI", "Human",
-                          self.board.result()[0] if self.game_over else "")
+                          self.board.result(self.dead)[0] if self.game_over else "")
         with open(path, "w", encoding="utf-8") as f:
             f.write(text)
         self.status_var.set("棋谱已保存：%s" % os.path.basename(path))
@@ -679,13 +703,17 @@ class GoGUI:
         try:
             with open(path, "r", encoding="utf-8", errors="ignore") as f:
                 text = f.read()
-            size, komi, moves = sgf.parse_sgf(text)
+            size, komi, _initial_black, _initial_white, moves = sgf.parse_sgf(text)
             board = Board(size, komi)
-            for color, x, y in moves:
+            for i, (color, x, y) in enumerate(moves, 1):
                 if x is None:
-                    board.play(color, -1)
+                    ok, _ = board.play(color, -1)
                 else:
-                    board.play(color, board.idx(x, y))
+                    ok, _ = board.play(color, board.idx(x, y))
+                if not ok:
+                    raise sgf.SGFError(
+                        "第 %d 手 %s 无法重放（非法或造成同形重复）" %
+                        (i, "黑" if color == BLACK else "白"))
         except Exception as exc:
             messagebox.showerror("载入失败", str(exc))
             return
@@ -696,12 +724,27 @@ class GoGUI:
         self.board = board
         self.cell = (self.CANVAS - 2 * self.MARGIN) / (size - 1)
         self.game_over = False
+        self.dead = set()
         self.redraw()
         self.update_info()
-        self.status_var.set("已载入棋谱：%s（%d 手）" % (os.path.basename(path), len(moves)))
+        if board.finished:
+            self.game_over = True
+            self.dead = board.dead_groups()
+            self.redraw()
+            self.update_info()
+            self.status_var.set("已载入终局棋谱：%s（%d 手）" %
+                                (os.path.basename(path), len(moves)))
+        else:
+            self.status_var.set("已载入棋谱：%s（%d 手）" %
+                                (os.path.basename(path), len(moves)))
+            if board.to_move == self.ai_color:
+                self.root.after(300, self.start_ai)
 
     def restart_katago(self):
         """换模型或引擎升级后，不必重启整个界面。"""
+        if self.ai_thinking:
+            self.status_var.set("AI 正在思考，请等这一手完成后再重置引擎")
+            return
         with self.katago_lock:
             if self.katago is not None:
                 self.katago.stop()

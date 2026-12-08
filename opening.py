@@ -54,7 +54,7 @@ def book_move(board, color):
     if not (1 <= x <= board.size and 1 <= y <= board.size):
         return -1
     pos = board.idx(x, y)
-    if not board.is_legal(color, pos):
+    if not board.is_legal(color, pos) or board.is_repetition(color, pos):
         return -1
     return pos
 
@@ -83,7 +83,8 @@ def star_move(board, color):
     cand = []
     for (x, y) in star_points(board.size):
         pos = board.idx(x, y)
-        if board.grid[pos] == EMPTY and board.is_legal(color, pos):
+        if (board.grid[pos] == EMPTY and board.is_legal(color, pos)
+                and not board.is_repetition(color, pos)):
             d = abs(x - lx) + abs(y - ly)
             cand.append((d, pos))
     if not cand:

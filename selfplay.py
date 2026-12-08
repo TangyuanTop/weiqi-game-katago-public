@@ -45,7 +45,8 @@ def play_game(size=9, black="mcts", white="ab", limit=1.0,
     t_start = time.time()
 
     for _ in range(opening):                # 随机开局，保证各局的棋路不同
-        moves = board.legal_moves(board.to_move)
+        moves = [p for p in board.legal_moves(board.to_move)
+                 if not board.is_repetition(board.to_move, p)]
         if not moves:
             break
         board.play(board.to_move, rng.choice(moves))
@@ -56,9 +57,15 @@ def play_game(size=9, black="mcts", white="ab", limit=1.0,
         res = engines[color].search(board)
         times.append(time.time() - t0)
         move = res["move"]
-        if move != -1 and not board.is_legal(color, move):
-            move = -1
-        board.play(color, move)
+        if (move != -1 and
+                (not board.is_legal(color, move) or
+                 board.is_repetition(color, move))):
+            legal = [p for p in board.legal_moves(color)
+                     if not board.is_repetition(color, p)]
+            move = rng.choice(legal) if legal else -1
+        ok, _ = board.play(color, move)
+        if not ok:
+            board.play(color, -1)
         if verbose and board.move_count % 10 == 0:
             print("  第 %3d 手，用时 %.2fs，局面 黑 %.0f : 白 %.0f"
                   % (board.move_count, times[-1], *board.score()))
@@ -66,7 +73,9 @@ def play_game(size=9, black="mcts", white="ab", limit=1.0,
     for engine in engines.values():
         if hasattr(engine, "stop"):
             engine.stop()
-    text, b, w = board.result()
+    finished = board.finished
+    dead = board.dead_groups() if finished else set()
+    text, b, w = board.result(dead)
     winner = BLACK if b > w else (WHITE if w > b else 0)
     return {
         "board": board,
@@ -79,6 +88,8 @@ def play_game(size=9, black="mcts", white="ab", limit=1.0,
         "total_time": time.time() - t_start,
         "black": black,
         "white": white,
+        "finished": finished,
+        "cutoff": not finished,
     }
 
 
@@ -101,7 +112,9 @@ def benchmark(games=6, size=9, limit=0.5, csv_path=None, opening=4):
             ab_wins += 1
         else:
             draws += 1
-        print("  -> %s，共 %d 手，平均每手 %.2fs" % (r["text"], r["moves"], r["avg_time"]))
+        suffix = "（达到手数上限，仅作截断评估）" if r["cutoff"] else ""
+        print("  -> %s%s，共 %d 手，平均每手 %.2fs" %
+              (r["text"], suffix, r["moves"], r["avg_time"]))
         rows.append([i + 1, size, black, white, r["moves"], r["black_area"],
                      r["white_area"], r["text"], round(r["avg_time"], 3),
                      round(r["total_time"], 2)])
@@ -138,11 +151,13 @@ def main():
     result = play_game(args.size, args.black, args.white, args.limit)
     board = result["board"]
     print(board.text_board())
-    print("终局：%s（共 %d 手，平均每手 %.2fs）" % (result["text"], result["moves"],
-                                                result["avg_time"]))
+    print("%s：%s（共 %d 手，平均每手 %.2fs）" %
+          ("终局" if result["finished"] else "截断评估（未终局）",
+           result["text"], result["moves"], result["avg_time"]))
     if args.sgf:
         with open(args.sgf, "w", encoding="utf-8") as f:
-            f.write(sgf.to_sgf(board, "MCTS", "AlphaBeta", result["text"]))
+            result_text = result["text"] if result["finished"] else "Void"
+            f.write(sgf.to_sgf(board, "MCTS", "AlphaBeta", result_text))
         print("棋谱：", args.sgf)
     if args.png:
         import render

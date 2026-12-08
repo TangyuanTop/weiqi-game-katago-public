@@ -28,7 +28,7 @@ DEFAULT_KATAGO = r"E:\katago\katago.exe"
 DEFAULT_MODEL = r"E:\katago\models\kata1-b18c384nbt-s9131461376-d4087399203.bin.gz"
 DEFAULT_CONFIG = r"E:\katago\default_gtp.cfg"
 
-COLS = "ABCDEFGHJKLMNOPQRST"
+COLS = "ABCDEFGHJKLMNOPQRSTUVWXYZ"
 
 
 class KataGoError(RuntimeError):
@@ -40,7 +40,7 @@ def gtp_to_pos(text, size=19):
     text = str(text).strip().upper()
     if text in ("PASS", "RESIGN"):
         return -1
-    m = re.fullmatch(r"([A-HJ-T])(\d{1,2})", text)
+    m = re.fullmatch(r"([A-HJ-Z])(\d{1,2})", text)
     if not m:
         raise KataGoError("KataGo 返回了无法识别的坐标：%s" % text)
     x = COLS.index(m.group(1)) + 1
@@ -208,8 +208,9 @@ class KataGoEngine:
     def _sync(self, board):
         """棋盘大小、贴目、历史全部重放，确保无状态偏差。"""
         self._command("boardsize %d" % board.size)
-        self._command("komi %g" % board.komi)
         self._command("clear_board")
+        self._command("komi %g" % board.komi)
+        self._command("kata-set-rules chinese")
         for rec in board.history:
             color = "B" if rec["color"] == BLACK else "W"
             self._command("play %s %s" % (color, pos_to_gtp(rec["pos"], board)))

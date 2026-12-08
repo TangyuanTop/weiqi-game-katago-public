@@ -224,18 +224,20 @@ class Board:
         """
         if pos == -1 or not self.superko:
             return False
+        if pos < 0 or pos >= len(self.grid):
+            return False
         g = self.grid
         if g[pos] != EMPTY:
             return False
         opp = WHITE if color == BLACK else BLACK
         h = self.hash ^ self.zob[pos][color]
-        captured = []
+        captured = set()
         g[pos] = color
         for q in self.neighbors[pos]:
             if g[q] == opp:
                 stones, libs = self.group(q)
                 if libs == 0:
-                    captured.extend(stones)
+                    captured.update(stones)
         for s in captured:
             g[s] = EMPTY
             h ^= self.zob[s][opp]
@@ -274,15 +276,16 @@ class Board:
 
         g = self.grid
         opp = WHITE if color == BLACK else BLACK
-        captured = []
+        captured = set()
         g[pos] = color
         for q in self.neighbors[pos]:
             if g[q] == opp:
                 stones, libs = self.group(q)
                 if libs == 0:
-                    for s in stones:
-                        g[s] = EMPTY
-                        captured.append(s)
+                    captured.update(stones)
+        captured = sorted(captured)
+        for s in captured:
+            g[s] = EMPTY
         if not captured and self._own_liberties_after(color, pos) == 0:
             g[pos] = EMPTY                       # 自杀，恢复（正常情况下已被拦截）
             return False, 0
