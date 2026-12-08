@@ -337,7 +337,8 @@ class GoGUI:
         color = self.board.to_move
         engine = self.engine_var.get()
         limit = self.time_var.get()
-        snapshot = self.board.copy()
+        # AI 线程必须拿到带历史着法的快照；KataGo 会按历史重放棋局。
+        snapshot = self.board.copy(keep_history=True)
         gen = self.generation
         threading.Thread(target=self._ai_job,
                          args=(snapshot, color, engine, limit, gen),
@@ -374,10 +375,19 @@ class GoGUI:
                     alt = next((item[0] for item in res.get("rank", [])
                                 if item[0] >= 0 and board.is_legal(color, item[0])
                                 and not board.is_repetition(color, item[0])), -1)
-                    res["move"] = alt
-                    res["tactic"] = ("KataGo 着法未通过本地复核，改用候选着法"
-                                     if alt >= 0 else
-                                     "KataGo 着法未通过本地复核，停一手")
+                    if alt >= 0:
+                        res["move"] = alt
+                        res["tactic"] = "KataGo 着法未通过本地复核，改用候选着法"
+                    else:
+                        res = {
+                            "move": -1,
+                            "error": ("KataGo 返回了当前盘面非法着法 %s，"
+                                      "且候选表里没有合法替代" %
+                                      res.get("move_gtp", res.get("move"))),
+                            "rank": [],
+                            "elapsed": res.get("elapsed", 0),
+                            "engine": engine,
+                        }
                 self.result_queue.put((gen, res))
                 return
             o_move, o_note = opening.choose(board, color)

@@ -105,8 +105,13 @@ class Board:
         """一维索引 -> (列, 行)。"""
         return pos % self.W, pos // self.W
 
-    def copy(self):
-        """复制一个棋盘（搜索时使用，不复制历史）。"""
+    def copy(self, keep_history=False):
+        """复制一个棋盘。
+
+        搜索树用默认的轻量副本（不带历史，也不做超级劫）；
+        交给外部引擎或需要重放棋谱的地方传 keep_history=True，
+        否则 KataGo 只会看到空棋盘。
+        """
         b = Board.__new__(Board)
         b.size = self.size
         b.W = self.W
@@ -121,17 +126,18 @@ class Board:
         b.ko = self.ko
         b.to_move = self.to_move
         b.captures = dict(self.captures)
-        b.history = []
+        b.history = [dict(rec) for rec in self.history] if keep_history else []
         b.move_count = self.move_count
         b.passes = self.passes
         b.pass_b = self.pass_b
         b.pass_w = self.pass_w
         b.last_move = self.last_move
-        # 搜索副本不做超级劫判定（没有历史局面，也为了速度），棋局主体才判
-        b.superko = False
+        # 搜索副本不做超级劫判定（没有历史局面，也为了速度）；
+        # 保留历史的副本要继续判同形重复。
+        b.superko = self.superko if keep_history else False
         b.zob = self.zob
         b.hash = self.hash
-        b.pos_history = set()
+        b.pos_history = set(self.pos_history) if keep_history else set()
         return b
 
     # ------------------------------------------------------------------

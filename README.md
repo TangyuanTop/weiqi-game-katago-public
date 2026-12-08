@@ -46,9 +46,15 @@ python main.py
 
 ```bash
 python tests/test_katago.py --visits 800
+python tests/check_katago_sync.py --visits 800
+python tests/check_katago_late_game.py
 ```
 
 没有本机 KataGo 时脚本会明确输出 `SKIP`，不会伪造引擎结果。
+
+`check_katago_sync.py` 会核对 AI 快照是否保留完整历史、KataGo 收到的
+GTP 重放盘面是否与原盘一致；`check_katago_late_game.py` 直接模拟第 57 手后
+白棋应手，覆盖“长局里 AI 把当前盘当成空盘”的回归。
 
 ## 一、功能一览
 
