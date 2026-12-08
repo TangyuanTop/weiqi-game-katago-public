@@ -5,6 +5,8 @@ __pycache__/
 venv/
 katago_engine.log
 *.log
+docs/gui_check.png
+docs/late_game_check.png
 *.bin.gz
 *.dll
 gtp_logs/
