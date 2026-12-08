@@ -4,6 +4,7 @@ __pycache__/
 .venv/
 venv/
 katago_engine.log
+*.log
 *.bin.gz
 *.dll
 gtp_logs/
