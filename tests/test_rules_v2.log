@@ -1,0 +1,18 @@
+[PASS] 黑连续过手3次 pass_b=3
+[PASS] 白连续过手2次时尚未终局 finished=False
+[PASS] 双方各三次过手 → 终局 pass_b=3 pass_w=3
+[PASS] 落子后连续过手计数清零 pass_b=0 pass_w=0
+[PASS] 悔棋恢复过手计数 pass_b=1 pass_w=1
+[PASS] 黑环只有一只眼 eyes=1
+[PASS] 只有一只眼的黑环被判死 死子=12/12
+[PASS] 死子不计入黑方、其点归白方 黑 16→0 白 65→81
+[PASS] 黑块两只真眼 eyes=2
+[PASS] 两只眼的棋块不判死 
+[PASS] 旷野孤子不判死 死子=0
+[PASS] 角上被围的黑棋判死 死子=3
+[PASS] 能找到贴身紧气的点 move=37 info={'libs': 3, 'captured': 0, 'dist': 1, 'score': 82.0}
+[PASS] 紧气后黑子气变少 气 4→3
+[PASS] 引擎跑远时改走局部 final=37 note=局部战术：继续紧气（对方剩 2 气）
+[PASS] 白单子只剩一气时能提掉 move=49 info={'libs': 0, 'captured': 1, 'dist': 1, 'score': 762.0}
+
+ALL PASS
